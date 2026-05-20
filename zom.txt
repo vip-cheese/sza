@@ -1,8 +1,10 @@
--- One-Hit Kill Toggle UI (Rayfield)
+-- Zombie Hub | Rayfield UI
 local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
 
 local P = game:GetService("Players")
 local R = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
 local L = P.LocalPlayer
 
 -- Get zombie table
@@ -18,22 +20,25 @@ end
 
 local D = R.ZombieRemotes.ZombieDamage
 
-local function SetHipHeight()
+-- State
+local killEnabled = false
+local hipEnabled  = false
+local flying      = false
+local flySpeed    = 50
+local bv, bg
+
+-- Hip height
+local function SetHip()
     local M = L.Character and L.Character:FindFirstChildOfClass("Humanoid")
     if M then M.HipHeight = 25 end
 end
+SetHip()
+L.CharacterAdded:Connect(function() task.wait(1) SetHip() end)
 
-SetHipHeight()
-L.CharacterAdded:Connect(function() task.wait(1) SetHipHeight() end)
-
--- Toggle state
-local killEnabled = false
-local hipEnabled = false
-
--- Kill loop
+-- Main loop
 task.spawn(function()
     while task.wait(0.2) do
-        if hipEnabled then SetHipHeight() end
+        if hipEnabled then SetHip() end
         if killEnabled then
             for id, data in pairs(Z) do
                 if data and not data.IsDying and data.Health > 0 then
@@ -44,46 +49,127 @@ task.spawn(function()
     end
 end)
 
--- Rayfield UI
+-- Fly functions
+local function startFly()
+    local char = L.Character
+    if not char then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    bv = Instance.new("BodyVelocity", root)
+    bv.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+    bv.Velocity = Vector3.zero
+
+    bg = Instance.new("BodyGyro", root)
+    bg.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+    bg.D = 100
+
+    RunService.RenderStepped:Connect(function()
+        if not flying then return end
+        local root2 = L.Character and L.Character:FindFirstChild("HumanoidRootPart")
+        if not root2 or not bv or not bv.Parent then return end
+
+        local cam = workspace.CurrentCamera
+        local dir = Vector3.zero
+
+        if UIS:IsKeyDown(Enum.KeyCode.W) then dir = dir + cam.CFrame.LookVector end
+        if UIS:IsKeyDown(Enum.KeyCode.S) then dir = dir - cam.CFrame.LookVector end
+        if UIS:IsKeyDown(Enum.KeyCode.A) then dir = dir - cam.CFrame.RightVector end
+        if UIS:IsKeyDown(Enum.KeyCode.D) then dir = dir + cam.CFrame.RightVector end
+        if UIS:IsKeyDown(Enum.KeyCode.Space) then dir = dir + Vector3.new(0,1,0) end
+        if UIS:IsKeyDown(Enum.KeyCode.LeftShift) then dir = dir - Vector3.new(0,1,0) end
+
+        bv.Velocity = dir.Magnitude > 0 and dir.Unit * flySpeed or Vector3.zero
+        bg.CFrame = cam.CFrame
+    end)
+end
+
+local function stopFly()
+    if bv then bv:Destroy() bv = nil end
+    if bg then bg:Destroy() bg = nil end
+end
+
+-- ══════════════════════════════
+--          RAYFIELD UI
+-- ══════════════════════════════
 local Window = Rayfield:CreateWindow({
-    Name = "Zombie Hub",
+    Name = "☠ Zombie Hub",
     LoadingTitle = "Zombie Hub",
     LoadingSubtitle = "Loading...",
     Theme = "Default",
     KeySystem = false,
 })
 
-local Tab = Window:CreateTab("Cheats", "sword")
+-- ── COMBAT TAB ──
+local CombatTab = Window:CreateTab("Combat", "sword")
 
-Tab:CreateToggle({
-    Name = "One Hit Kill",
+CombatTab:CreateToggle({
+    Name = "Kill Aura",
     CurrentValue = false,
-    Flag = "OHK",
+    Flag = "KillAura",
     Callback = function(val)
         killEnabled = val
-        Rayfield:Notify({
-            Title = "One Hit Kill",
-            Content = val and "Enabled" or "Disabled",
-            Duration = 2,
-        })
+        Rayfield:Notify({ Title = "Kill Aura", Content = val and "Enabled" or "Disabled", Duration = 2 })
     end,
 })
 
-Tab:CreateToggle({
-    Name = "High Hip Height",
-    CurrentValue = false,
-    Flag = "HipH",
+-- ── MOVEMENT TAB ──
+local MoveTab = Window:CreateTab("Movement", "footprints")
+
+MoveTab:CreateSlider({
+    Name = "Walk Speed",
+    Range = {1, 500},
+    Increment = 1,
+    Suffix = "Speed",
+    CurrentValue = 16,
+    Flag = "WalkSpeed",
     Callback = function(val)
-        hipEnabled = val
-        if not val then
-            local M = L.Character and L.Character:FindFirstChildOfClass("Humanoid")
-            if M then M.HipHeight = 2 end -- reset to default
+        local char = L.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.WalkSpeed = val end
+    end,
+})
+
+MoveTab:CreateToggle({
+    Name = "Fly",
+    CurrentValue = false,
+    Flag = "Fly",
+    Callback = function(val)
+        flying = val
+        if flying then
+            startFly()
+            Rayfield:Notify({ Title = "Fly", Content = "Enabled — WASD to move, Space/Shift up/down", Duration = 3 })
+        else
+            stopFly()
+            Rayfield:Notify({ Title = "Fly", Content = "Disabled", Duration = 2 })
         end
     end,
 })
 
-Rayfield:Notify({
-    Title = "Zombie Hub",
-    Content = "Loaded!",
-    Duration = 3,
+MoveTab:CreateSlider({
+    Name = "Fly Speed",
+    Range = {10, 300},
+    Increment = 5,
+    Suffix = "Speed",
+    CurrentValue = 50,
+    Flag = "FlySpeed",
+    Callback = function(val)
+        flySpeed = val
+    end,
 })
+
+MoveTab:CreateToggle({
+    Name = "Safezone",
+    CurrentValue = false,
+    Flag = "Safezone",
+    Callback = function(val)
+        hipEnabled = val
+        if not val then
+            local M = L.Character and L.Character:FindFirstChildOfClass("Humanoid")
+            if M then M.HipHeight = 2 end
+        end
+        Rayfield:Notify({ Title = "Safezone", Content = val and "Enabled" or "Disabled", Duration = 2 })
+    end,
+})
+
+Rayfield:Notify({ Title = "☠ Zombie Hub", Content = "Loaded successfully!", Duration = 3 })
