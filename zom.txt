@@ -1,0 +1,89 @@
+-- One-Hit Kill Toggle UI (Rayfield)
+local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+
+local P = game:GetService("Players")
+local R = game:GetService("ReplicatedStorage")
+local L = P.LocalPlayer
+
+-- Get zombie table
+local Z = require(L.PlayerScripts.Controllers.ZombieClient).Zombies
+if type(Z) ~= "table" then
+    for _, v in pairs(getgc(true)) do
+        if type(v) == "table" and rawget(v, "Zombies") and rawget(v, "ZombieModels") then
+            Z = v.Zombies
+            break
+        end
+    end
+end
+
+local D = R.ZombieRemotes.ZombieDamage
+
+local function SetHipHeight()
+    local M = L.Character and L.Character:FindFirstChildOfClass("Humanoid")
+    if M then M.HipHeight = 25 end
+end
+
+SetHipHeight()
+L.CharacterAdded:Connect(function() task.wait(1) SetHipHeight() end)
+
+-- Toggle state
+local killEnabled = false
+local hipEnabled = false
+
+-- Kill loop
+task.spawn(function()
+    while task.wait(0.2) do
+        if hipEnabled then SetHipHeight() end
+        if killEnabled then
+            for id, data in pairs(Z) do
+                if data and not data.IsDying and data.Health > 0 then
+                    D:FireServer(id, math.huge)
+                end
+            end
+        end
+    end
+end)
+
+-- Rayfield UI
+local Window = Rayfield:CreateWindow({
+    Name = "Zombie Hub",
+    LoadingTitle = "Zombie Hub",
+    LoadingSubtitle = "Loading...",
+    Theme = "Default",
+    KeySystem = false,
+})
+
+local Tab = Window:CreateTab("Cheats", "sword")
+
+Tab:CreateToggle({
+    Name = "One Hit Kill",
+    CurrentValue = false,
+    Flag = "OHK",
+    Callback = function(val)
+        killEnabled = val
+        Rayfield:Notify({
+            Title = "One Hit Kill",
+            Content = val and "Enabled" or "Disabled",
+            Duration = 2,
+        })
+    end,
+})
+
+Tab:CreateToggle({
+    Name = "High Hip Height",
+    CurrentValue = false,
+    Flag = "HipH",
+    Callback = function(val)
+        hipEnabled = val
+        if not val then
+            local M = L.Character and L.Character:FindFirstChildOfClass("Humanoid")
+            if M then M.HipHeight = 2 end -- reset to default
+        end
+    end,
+})
+
+Rayfield:Notify({
+    Title = "Zombie Hub",
+    Content = "Loaded!",
+    Duration = 3,
+})
